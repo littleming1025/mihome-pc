@@ -1,0 +1,6 @@
+# macOS 上交叉编译 Windows x86_64：用 zig 充当 mingw 工具链。
+# linker 走 PATH 解析（scripts/build-win.sh 会把 ~/mingwshim/bin 加进 PATH），
+# shim 内部是 `zig cc -target x86_64-windows-gnu`，并自动补全 Windows 系统导入库
+# （niXman mingw-w64 ucrt sysroot，见 scripts/setup-win-cross.sh）。
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
