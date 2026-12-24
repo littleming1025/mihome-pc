@@ -9,6 +9,7 @@
 - 三档控制规则按 miot-spec 规格书逐型号实装（枚举档 / 布尔档 / 调光等）
 - 详情页 5s 轮询实时数据：功率、电压、电量
 - 插座电量单位按实测校准：chuangmi.plug.212a01 = 累计电量（0.01 度/格），cuco.plug.v3 = 今日电量（整数度）
+- **摄像头实时画面**：详情页点「打开实时画面」弹出独立窗口看实时流。走小米 miss/cs2 私有协议（X25519 共享密钥 + ChaCha20 加密 + UDP/TCP 握手），H.265 流经捆绑的 ffmpeg 解码为 1280x720 RGB 显示。需与摄像头在同一局域网（直连设备 localip，非云端中转）。
 
 ## 平台
 
@@ -54,9 +55,18 @@ sh scripts/build-win.sh         # 产出 dist/米家.exe 与 dist/米家-windows
 ```
 src/main.rs      UI 与设备逻辑（egui）
 src/cloud.rs     小米云签名链（nonce/snonce/hmac_sha256）与 MIoT API
-bundle.sh        macOS .app 打包
+src/camera.rs    摄像头 miss/cs2 拉流（X25519/ChaCha20/UDP 握手）+ ffmpeg 解码管道
+bundle.sh        macOS .app 打包（含 ffmpeg 进 Resources）
 scripts/         Windows 交叉工具链安装与构建
+dist/ffmpeg/     双平台静态 ffmpeg（H.265 解码）
 ```
+
+## 摄像头实时画面
+
+- 协议：小米 miss（Mi Secure Streaming），cs2 变体。云 API `/v2/device/miss_get_vendor` 取设备公钥与签名 → X25519 求共享密钥 → UDP 32108 握手（0x30→0x41→0x42/0x43，0x43 转 TCP）→ 0x100 认证 → 0x1001 编码命令拉流。
+- 解码：H.265 Annex-B 流喂 `ffmpeg -f hevc -i pipe:0 -vf scale=1280:720 -f rawvideo -pix_fmt rgb24 pipe:1`，帧回传 egui 纹理。
+- ffmpeg 查找顺序：exe 同目录 → macOS `.app` 的 `Contents/Resources/ffmpeg` → PATH。Windows 发行包需 `米家.exe` 与 `ffmpeg.exe` 同目录。
+- 限制：仅支持 cs2 vendor（tutk/agora/mtp 暂不支持）；双摄设备只取主摄通道；需与摄像头同 LAN。
 
 ## 登录配置
 

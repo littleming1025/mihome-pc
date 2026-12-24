@@ -1,7 +1,9 @@
 //! 米家 Mac —— 用 Rust 重写的米家客户端
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod camera;
 mod cloud;
 
+use camera::{CamMsg, CamSession};
 use cloud::*;
 use egui::{self, ColorImage};
 use serde_json::{json, Value};
@@ -112,6 +114,13 @@ struct MijiaApp {
     raw_resp: String,
     first_run: bool,
     fonts_loaded: bool,
+    // 摄像头实时画面
+    cam_session: Option<CamSession>,
+    cam_frame: Option<Vec<u8>>,
+    cam_tex: Option<egui::TextureHandle>,
+    cam_open: bool,
+    cam_title: String,
+    cam_status: String,
 }
 
 impl Default for MijiaApp {
@@ -158,6 +167,12 @@ impl Default for MijiaApp {
             raw_resp: String::new(),
             first_run: true,
             fonts_loaded: false,
+            cam_session: None,
+            cam_frame: None,
+            cam_tex: None,
+            cam_open: false,
+            cam_title: String::new(),
+            cam_status: String::new(),
         }
     }
 }
@@ -1159,6 +1174,45 @@ impl eframe::App for MijiaApp {
             }
         }
 
+        // 摄像头实时画面：非阻塞收帧，更新纹理
+        if self.cam_open {
+            let mut msgs: Vec<CamMsg> = Vec::new();
+            if let Some(sess) = self.cam_session.as_ref() {
+                loop {
+                    match sess.rx.try_recv() {
+                        Ok(m) => msgs.push(m),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+                    }
+                }
+            }
+            let mut got = false;
+            for m in msgs {
+                match m {
+                    CamMsg::Frame(rgb) => {
+                        self.cam_frame = Some(rgb);
+                        got = true;
+                    }
+                    CamMsg::Status(s) => {
+                        self.cam_status = s;
+                        got = true;
+                    }
+                    CamMsg::Err(e) => {
+                        self.cam_status = format!("错误: {e}");
+                        self.log(format!("[摄像头] {e}"));
+                        self.cam_open = false;
+                        self.cam_session = None;
+                        got = true;
+                    }
+                }
+            }
+            if got {
+                ctx.request_repaint();
+            }
+            // 画面窗口持续重绘（视频流）
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        }
+
         // 日志
         egui::TopBottomPanel::bottom("log").resizable(true).default_height(140.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -1188,6 +1242,54 @@ impl eframe::App for MijiaApp {
             Screen::Otp => self.otp_ui(ctx),
             Screen::Captcha => self.captcha_ui(ctx),
             Screen::Main => self.main_ui(ctx),
+        }
+
+        // 摄像头实时画面：独立窗口
+        if self.cam_open {
+            let mut open = true;
+            egui::Window::new(format!("实时画面 · {}", self.cam_title))
+                .open(&mut open)
+                .resizable(true)
+                .default_size([1280.0, 780.0])
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    if let Some(rgb) = self.cam_frame.clone() {
+                        let img = ColorImage::from_rgb([1280, 720], &rgb);
+                        if let Some(t) = &mut self.cam_tex {
+                            t.set(img, egui::TextureOptions::LINEAR);
+                        } else {
+                            self.cam_tex = Some(
+                                ctx.load_texture("cam", img, egui::TextureOptions::LINEAR),
+                            );
+                        }
+                        if let Some(t) = &self.cam_tex {
+                            ui.image((t.id(), egui::vec2(1280.0, 720.0)));
+                        }
+                    } else {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(40.0);
+                            ui.spinner();
+                            ui.label(
+                                egui::RichText::new(format!("连接中… {}", self.cam_status))
+                                    .size(13.0),
+                            );
+                        });
+                    }
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new(&self.cam_status)
+                            .size(11.0)
+                            .color(egui::Color32::from_rgb(110, 110, 115)),
+                    );
+                });
+            if !open {
+                self.cam_open = false;
+                if let Some(mut s) = self.cam_session.take() {
+                    s.stop();
+                }
+                self.log("摄像头画面窗口已关闭".into());
+            }
         }
     }
 }
@@ -2240,6 +2342,28 @@ impl MijiaApp {
                 if let Some(p) = self.seg_row(ui, &opts, opts[n as usize % 3]) {
                     self.set_p(&did, 2, 3, json!(opts.iter().position(|o| *o == p.as_str()).unwrap_or(1)));
                 }
+                // 实时画面
+                ui.add_space(8.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("打开实时画面").size(13.0).strong(),
+                        )
+                        .fill(egui::Color32::from_rgb(255, 105, 0))
+                        .min_size(egui::vec2(240.0, 32.0)),
+                    )
+                    .clicked()
+                {
+                    self.open_camera(row);
+                }
+                if let Some(ip) = row.raw.get("localip").and_then(|v| v.as_str()) {
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(format!("局域网 IP：{ip}"))
+                            .size(11.0)
+                            .color(egui::Color32::from_rgb(110, 110, 115)),
+                    );
+                }
             }
             "spk" => {
                 let v = self.ext_get(&did, "2,1").and_then(|v| v.as_i64()).unwrap_or(30);
@@ -2509,6 +2633,51 @@ impl MijiaApp {
         });
     }
 
+    /// 打开摄像头实时画面窗口
+    fn open_camera(&mut self, row: &DeviceRow) {
+        // 已有会话先停掉
+        if let Some(mut s) = self.cam_session.take() {
+            s.stop();
+        }
+        let sess = match self.session.clone() {
+            Some(s) => s,
+            None => {
+                self.log("未登录，无法打开摄像头".into());
+                return;
+            }
+        };
+        let ip = row
+            .raw
+            .get("localip")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        if ip.is_empty() {
+            self.log(format!("[{}] 设备无局域网 IP，无法直连拉流", row.did));
+            return;
+        }
+        match CamSession::open(
+            sess,
+            row.name.clone(),
+            row.did.clone(),
+            row.model.clone(),
+            ip.clone(),
+        ) {
+            Ok(s) => {
+                self.cam_session = Some(s);
+                self.cam_open = true;
+                self.cam_title = row.name.clone();
+                self.cam_status = "正在连接…".into();
+                self.cam_frame = None;
+                self.cam_tex = None;
+                self.log(format!("[{}] 打开实时画面（{ip}）", row.did));
+            }
+            Err(e) => {
+                self.log(format!("[{}] 摄像头启动失败: {e}", row.did));
+            }
+        }
+    }
+
     /// 设备信息行：左灰标签右值
     fn info_row(ui: &mut egui::Ui, k: &str, v: &str) {
         ui.horizontal(|ui| {
@@ -2640,7 +2809,8 @@ impl MijiaApp {
                     let did = self.detail.clone().unwrap_or_default();
                     let row = self.devices.iter().find(|d| d.did == did).cloned();
                     let Some(row) = row else {
-                        self.detail = None;
+                        // 设备列表尚未加载完成，等待而不是直接关闭面板
+                        ctx.request_repaint_after(std::time::Duration::from_millis(500));
                         return;
                     };
                     egui::ScrollArea::vertical().show(ui, |ui| {
