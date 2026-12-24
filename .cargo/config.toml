@@ -4,3 +4,4 @@
 # （niXman mingw-w64 ucrt sysroot，见 scripts/setup-win-cross.sh）。
 [target.x86_64-pc-windows-gnu]
 linker = "x86_64-w64-mingw32-gcc"
+rustflags = ["-C", "link-arg=mijia.res"]
