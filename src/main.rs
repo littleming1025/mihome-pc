@@ -3049,11 +3049,18 @@ impl MijiaApp {
 }
 
 fn main() -> Result<(), eframe::Error> {
+    // eframe 默认会在运行时把窗口图标设成 egui 自带的「黑底白 e」，
+    // 导致应用一进 Dock 图标就变黑 e。这里用内嵌的蓝色米家图标覆盖它。
+    let app_icon = std::sync::Arc::new(
+        eframe::icon_data::from_png_bytes(APP_ICON_PNG)
+            .expect("内嵌应用图标必须是合法 PNG"),
+    );
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
             .with_position([80.0, 60.0])
-            .with_title("米家 Mac"),
+            .with_title("米家 Mac")
+            .with_icon(app_icon),
         ..Default::default()
     };
     eframe::run_native(
