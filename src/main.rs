@@ -11,6 +11,31 @@ use std::collections::HashMap;
 
 const REGIONS: [&str; 8] = ["cn", "de", "us", "ru", "tw", "sg", "in", "i2"];
 
+/// 内嵌白色 M 字形（透明底），用于绘制米家 logo
+const M_GLYPH_PNG: &[u8] = include_bytes!("m_white.png");
+
+/// 解码内嵌 M 字形为 egui 纹理（同 id 重复调用只取缓存）
+fn m_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let img = image::load_from_memory(M_GLYPH_PNG).ok()?;
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let col = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
+    Some(ctx.load_texture("mijia_m_glyph", col, egui::TextureOptions::LINEAR))
+}
+
+/// 画米家 logo：圆角浅蓝块 + 白色 M，rect 为整个 logo 区域
+fn draw_m_logo(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
+    let blue = egui::Color32::from_rgb(108, 189, 255);
+    let radius = rect.height() * 0.23;
+    painter.rect_filled(rect, radius, blue);
+    if let Some(tex) = m_texture(ctx) {
+        // M 字形占 logo 的 55%，居中
+        let s = rect.height() * 0.55;
+        let ir = egui::Rect::from_center_size(rect.center(), egui::vec2(s, s));
+        painter.image(tex.id(), ir, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+    }
+}
+
 fn config_path() -> std::path::PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
@@ -1367,16 +1392,9 @@ impl MijiaApp {
                 let mut child = ui.child_ui(content_rect, egui::Layout::top_down(egui::Align::Center));
                 child.vertical_centered(|ui| {
                     ui.add_space(36.0);
-                    // logo：圆角浅蓝块 + 白色 M（手绘近似圆角矩形）
+                    // logo：圆角浅蓝块 + 白色 M（内嵌米家字形）
                     let (lr, _) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
-                    ui.painter().rect(lr, 15.0, blue, egui::Stroke::NONE);
-                    ui.painter().text(
-                        lr.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "M",
-                        egui::FontId::proportional(30.0),
-                        egui::Color32::WHITE,
-                    );
+                    draw_m_logo(ctx, ui.painter(), lr);
                     ui.add_space(14.0);
                     ui.label(egui::RichText::new("米家").size(24.0).strong().color(ink));
                     ui.add_space(2.0);
@@ -2258,8 +2276,8 @@ impl MijiaApp {
                 ui.horizontal(|ui| {
                     let (tr, _) =
                         ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                    ui.painter().rect(tr, 11.0, Self::tile_tint(cat), egui::Stroke::NONE);
-                    Self::draw_pictogram(ui.painter(), cat, tr.center(), Self::icon_color(cat));
+                    // 头部统一用蓝色米家 M logo（同登录页/侧栏品牌标）
+                    draw_m_logo(ui.ctx(), ui.painter(), tr);
                     ui.add_space(10.0);
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new(&row.name).strong().size(15.0));
@@ -2858,15 +2876,7 @@ impl MijiaApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                    ui.painter()
-                        .rect(r, 6.0, egui::Color32::from_rgb(108, 189, 255), egui::Stroke::NONE);
-                    ui.painter().text(
-                        r.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "米",
-                        egui::FontId::proportional(13.0),
-                        egui::Color32::WHITE,
-                    );
+                    draw_m_logo(ctx, ui.painter(), r);
                     ui.add_space(6.0);
                     ui.strong("米家");
                 });
