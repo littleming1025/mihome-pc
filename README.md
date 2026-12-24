@@ -56,6 +56,7 @@ sh scripts/build-win.sh         # 产出 dist/米家.exe 与 dist/米家-windows
 src/main.rs      UI 与设备逻辑（egui）
 src/cloud.rs     小米云签名链（nonce/snonce/hmac_sha256）与 MIoT API
 src/camera.rs    摄像头 miss/cs2 拉流（X25519/ChaCha20/UDP 握手）+ ffmpeg 解码管道
+src/bin/camrelay.rs  流转发器（部署在家里常开机器，经 tailscale 远程拉流）
 bundle.sh        macOS .app 打包（含 ffmpeg 进 Resources）
 scripts/         Windows 交叉工具链安装与构建
 dist/ffmpeg/     双平台静态 ffmpeg（H.265 解码）
@@ -67,6 +68,19 @@ dist/ffmpeg/     双平台静态 ffmpeg（H.265 解码）
 - 解码：H.265 Annex-B 流喂 `ffmpeg -f hevc -i pipe:0 -vf scale=1280:720 -f rawvideo -pix_fmt rgb24 pipe:1`，帧回传 egui 纹理。
 - ffmpeg 查找顺序：exe 同目录 → macOS `.app` 的 `Contents/Resources/ffmpeg` → PATH。Windows 发行包需 `米家.exe` 与 `ffmpeg.exe` 同目录。
 - 限制：仅支持 cs2 vendor（tutk/agora/mtp 暂不支持）；双摄设备只取主摄通道；需与摄像头同 LAN。
+
+### 远程看画面：tailscale 中继（camrelay）
+
+摄像头只在内网响应，出门在外（不同网络）时官方 App 走云中转/P2P 打洞，本客户端默认直连 localip 会失败。解决办法：家里放一台常开机器（Windows/Linux/mac 均可），装 tailscale 与远端组网，在上面跑 `camrelay` 做 1:1 转发：
+
+```
+camrelay.exe [摄像头IP] [端口]        # 默认 192.168.31.155 32108
+```
+
+- 在 `0.0.0.0:端口` 同时监听 UDP 与 TCP，1:1 转发到摄像头同端口；UDP 按客户端保持固定出口 socket，cs2 握手/媒体流不断。
+- 客户端（米家 app）详情页「中转」栏填家里机器的 tailscale IP（如 100.101.100.101），点「打开实时画面」即可经中继拉流；留空则局域网直连。
+- Windows 机器需防火墙放行对应端口（UDP+TCP 32108）。
+- 多摄像头/异网段：另起实例换端口，如 `camrelay.exe 192.168.0.104 32109`。
 
 ## 登录配置
 

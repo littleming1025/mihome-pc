@@ -28,6 +28,9 @@ struct SavedConfig {
     pass_token: String,
     ssecurity: String,
     service_token: String,
+    /// 摄像头中继地址（家里常开机器的 tailscale IP），留空=局域网直连
+    #[serde(default)]
+    cam_relay: String,
 }
 
 #[derive(Clone)]
@@ -121,6 +124,8 @@ struct MijiaApp {
     cam_open: bool,
     cam_title: String,
     cam_status: String,
+    /// 摄像头中继地址（家里常开机器 tailscale IP），空=局域网直连
+    cam_relay: String,
 }
 
 impl Default for MijiaApp {
@@ -173,6 +178,7 @@ impl Default for MijiaApp {
             cam_open: false,
             cam_title: String::new(),
             cam_status: String::new(),
+            cam_relay: String::new(),
         }
     }
 }
@@ -247,6 +253,7 @@ impl MijiaApp {
             pass_token: s.pass_token.clone(),
             ssecurity: s.ssecurity.clone(),
             service_token: s.service_token.clone(),
+            cam_relay: self.cam_relay.clone(),
         };
         if let Ok(text) = serde_json::to_string_pretty(&cfg) {
             let path = config_path();
@@ -287,6 +294,7 @@ impl MijiaApp {
             ssecurity: cfg.ssecurity,
             service_token: cfg.service_token,
         });
+        self.cam_relay = cfg.cam_relay;
         self.screen = Screen::Main;
         self.log("已加载本地凭据，自动登录".into());
         self.refresh_data();
@@ -454,6 +462,12 @@ impl MijiaApp {
         };
         self.log(format!("登录成功，userId={}", sess.user_id));
         self.session = Some(sess);
+        // 保留已保存的中转地址（登录界面不编辑它），避免 save_config 覆盖
+        if self.cam_relay.is_empty() {
+            if let Some(cfg) = Self::load_config() {
+                self.cam_relay = cfg.cam_relay;
+            }
+        }
         self.save_config();
         self.screen = Screen::Main;
         self.refresh_data();
@@ -2364,6 +2378,32 @@ impl MijiaApp {
                             .color(egui::Color32::from_rgb(110, 110, 115)),
                     );
                 }
+                // 中继：在外面（不同网络）看画面时，填家里常开机器的 tailscale IP
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("中转")
+                            .size(11.5)
+                            .color(egui::Color32::from_rgb(110, 110, 115)),
+                    );
+                    let mut relay = self.cam_relay.clone();
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut relay)
+                            .hint_text("留空=局域网直连；填 tailscale IP=经中继")
+                            .desired_width(220.0),
+                    );
+                    if resp.changed() {
+                        self.cam_relay = relay;
+                        self.save_config();
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(
+                        "中继需在家里机器上运行 camrelay.exe（UDP+TCP 32108）",
+                    )
+                    .size(10.0)
+                    .color(egui::Color32::from_rgb(150, 150, 155)),
+                );
             }
             "spk" => {
                 let v = self.ext_get(&did, "2,1").and_then(|v| v.as_i64()).unwrap_or(30);
@@ -2652,16 +2692,23 @@ impl MijiaApp {
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
-        if ip.is_empty() {
-            self.log(format!("[{}] 设备无局域网 IP，无法直连拉流", row.did));
+        let relay = self.cam_relay.trim().to_string();
+        if ip.is_empty() && relay.is_empty() {
+            self.log(format!("[{}] 设备无局域网 IP 且未设中继，无法拉流", row.did));
             return;
         }
+        let relay_opt = if relay.is_empty() {
+            None
+        } else {
+            Some(relay.clone())
+        };
         match CamSession::open(
             sess,
             row.name.clone(),
             row.did.clone(),
             row.model.clone(),
             ip.clone(),
+            relay_opt,
         ) {
             Ok(s) => {
                 self.cam_session = Some(s);
@@ -2670,7 +2717,14 @@ impl MijiaApp {
                 self.cam_status = "正在连接…".into();
                 self.cam_frame = None;
                 self.cam_tex = None;
-                self.log(format!("[{}] 打开实时画面（{ip}）", row.did));
+                if relay.is_empty() {
+                    self.log(format!("[{}] 打开实时画面（直连 {ip}）", row.did));
+                } else {
+                    self.log(format!(
+                        "[{}] 打开实时画面（经中继 {relay} → {ip}）",
+                        row.did
+                    ));
+                }
             }
             Err(e) => {
                 self.log(format!("[{}] 摄像头启动失败: {e}", row.did));

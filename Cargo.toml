@@ -23,6 +23,10 @@ form_urlencoded = "1"
 curve25519-dalek = "3.2"
 chacha20 = "0.9"
 
+[[bin]]
+name = "camrelay"
+path = "src/bin/camrelay.rs"
+
 [profile.release]
 opt-level = 2
 strip = true

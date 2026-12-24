@@ -121,11 +121,13 @@ pub struct CamConn {
 
 impl CamConn {
     /// UDP 握手：{F1,30,0,0} → 0x41 → 重发 → 0x42(UDP) 或 0x43(TCP，连回包地址)
-    fn dial(ip: &str, port: u16) -> Result<CamConn, String> {
+    /// relay 非空时经中继（如家里机器的 tailscale IP）拨号，回包地址即中继，TCP 腿自动连中继
+    fn dial(ip: &str, port: u16, relay: Option<String>) -> Result<CamConn, String> {
+        let bind_ip = relay.as_deref().unwrap_or(ip);
         let udp = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("UDP bind 失败: {e}"))?;
         udp.set_read_timeout(Some(Duration::from_secs(15)))
             .map_err(|e| e.to_string())?;
-        let addr: SocketAddr = format!("{ip}:{port}")
+        let addr: SocketAddr = format!("{bind_ip}:{port}")
             .parse()
             .map_err(|e| format!("地址解析失败: {e}"))?;
 
@@ -489,6 +491,7 @@ impl CamSession {
         did: String,
         model: String,
         ip: String,
+        relay: Option<String>,
     ) -> Result<CamSession, String> {
         let (stop_tx, stop_rx) = mpsc::channel::<bool>();
         let (frame_tx, frame_rx) = mpsc::channel::<CamMsg>();
@@ -496,7 +499,7 @@ impl CamSession {
         let did2 = did.clone();
         let h = std::thread::spawn(move || {
             let ft = frame_tx.clone();
-            if let Err(e) = run(sess, name, did, model, ip, ft, stop_rx) {
+            if let Err(e) = run(sess, name, did, model, ip, relay, ft, stop_rx) {
                 let _ = frame_tx.send(CamMsg::Err(e));
             }
         });
@@ -524,6 +527,7 @@ fn run(
     did: String,
     model: String,
     ip: String,
+    relay: Option<String>,
     tx: Sender<CamMsg>,
     stop_rx: Receiver<bool>,
 ) -> Result<(), String> {
@@ -566,7 +570,7 @@ fn run(
     }
 
     // 2. cs2 握手
-    let mut conn = CamConn::dial(&ip, CS2_PORT)?;
+    let mut conn = CamConn::dial(&ip, CS2_PORT, relay)?;
     let _ = tx.send(CamMsg::Status("握手完成，认证中…".into()));
 
     // 3. auth（明文）
