@@ -10,6 +10,8 @@
     <string>cn.mijia.macapp</string>
     <key>CFBundleExecutable</key>
     <string>MijiaApp</string>
+    <key>CFBundleIconFile</key>
+    <string>mijia.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

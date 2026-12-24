@@ -7,6 +7,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/target/release/mijia-mac" "$APP/Contents/MacOS/MijiaApp"
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+# 应用图标（浅蓝底米家 M）
+cp "$ROOT/mijia.icns" "$APP/Contents/Resources/mijia.icns" 2>/dev/null || cp "$ROOT/dist/mijia.icns" "$APP/Contents/Resources/mijia.icns"
 # 摄像头实时画面需要 ffmpeg（H.265 解码）
 cp "$ROOT/dist/ffmpeg/ffmpeg-mac" "$APP/Contents/Resources/ffmpeg"
 chmod +x "$APP/Contents/Resources/ffmpeg"

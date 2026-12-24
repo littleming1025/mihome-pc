@@ -1320,7 +1320,7 @@ impl MijiaApp {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
                         ui.painter()
-                            .rect(r, 10.0, egui::Color32::from_rgb(255, 105, 0), egui::Stroke::NONE);
+                            .rect(r, 10.0, egui::Color32::from_rgb(108, 189, 255), egui::Stroke::NONE);
                         ui.painter().text(
                             r.center(),
                             egui::Align2::CENTER_CENTER,
@@ -1353,7 +1353,7 @@ impl MijiaApp {
                                         egui::RichText::new(t)
                                             .size(13.0)
                                             .color(if on {
-                                                egui::Color32::from_rgb(255, 105, 0)
+                                                egui::Color32::from_rgb(108, 189, 255)
                                             } else {
                                                 egui::Color32::from_rgb(110, 110, 115)
                                             }),
@@ -1697,7 +1697,7 @@ impl MijiaApp {
     /// 图标色块底色（macOS 浅色系 tint）
     fn tile_tint(cat: &str) -> egui::Color32 {
         match cat {
-            "light" => egui::Color32::from_rgb(255, 244, 230),
+            "light" => egui::Color32::from_rgb(232, 244, 255),
             "plug" => egui::Color32::from_rgb(232, 244, 255),
             "fan" => egui::Color32::from_rgb(230, 248, 245),
             "ac" | "irac" => egui::Color32::from_rgb(233, 246, 255),
@@ -1712,7 +1712,7 @@ impl MijiaApp {
 
     fn icon_color(cat: &str) -> egui::Color32 {
         match cat {
-            "light" => egui::Color32::from_rgb(255, 105, 0),
+            "light" => egui::Color32::from_rgb(108, 189, 255),
             "plug" => egui::Color32::from_rgb(10, 132, 255),
             "fan" => egui::Color32::from_rgb(48, 176, 160),
             "ac" | "irac" => egui::Color32::from_rgb(0, 122, 255),
@@ -1936,7 +1936,7 @@ impl MijiaApp {
             egui::Stroke::new(
                 if sel { 1.5 } else { 1.0 },
                 if sel {
-                    egui::Color32::from_rgb(255, 105, 0)
+                    egui::Color32::from_rgb(108, 189, 255)
                 } else {
                     egui::Color32::from_rgb(232, 232, 235)
                 },
@@ -2030,7 +2030,7 @@ impl MijiaApp {
                     tr,
                     11.0,
                     if on {
-                        egui::Color32::from_rgb(255, 105, 0)
+                        egui::Color32::from_rgb(108, 189, 255)
                     } else {
                         egui::Color32::from_rgb(233, 233, 236)
                     },
@@ -2053,7 +2053,7 @@ impl MijiaApp {
                         egui::RichText::new(if on { "关机" } else { "开机" }).size(12.0),
                     )
                     .fill(if on {
-                        egui::Color32::from_rgb(255, 105, 0)
+                        egui::Color32::from_rgb(108, 189, 255)
                     } else {
                         egui::Color32::from_rgb(242, 242, 245)
                     })
@@ -2233,7 +2233,7 @@ impl MijiaApp {
                                 egui::RichText::new(if on { "关机" } else { "开机" }).size(12.0),
                             )
                             .fill(if on {
-                                egui::Color32::from_rgb(255, 105, 0)
+                                egui::Color32::from_rgb(108, 189, 255)
                             } else {
                                 egui::Color32::from_rgb(242, 242, 245)
                             })
@@ -2363,7 +2363,7 @@ impl MijiaApp {
                         egui::Button::new(
                             egui::RichText::new("打开实时画面").size(13.0).strong(),
                         )
-                        .fill(egui::Color32::from_rgb(255, 105, 0))
+                        .fill(egui::Color32::from_rgb(108, 189, 255))
                         .min_size(egui::vec2(240.0, 32.0)),
                     )
                     .clicked()
@@ -2600,7 +2600,7 @@ impl MijiaApp {
                             .small_button(
                                 egui::RichText::new("复制")
                                     .size(11.0)
-                                    .color(egui::Color32::from_rgb(255, 105, 0)),
+                                    .color(egui::Color32::from_rgb(108, 189, 255)),
                             )
                             .clicked()
                         {
@@ -2764,7 +2764,7 @@ impl MijiaApp {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
                     ui.painter()
-                        .rect(r, 6.0, egui::Color32::from_rgb(255, 105, 0), egui::Stroke::NONE);
+                        .rect(r, 6.0, egui::Color32::from_rgb(108, 189, 255), egui::Stroke::NONE);
                     ui.painter().text(
                         r.center(),
                         egui::Align2::CENTER_CENTER,
@@ -2812,7 +2812,7 @@ impl MijiaApp {
                                                     egui::RichText::new(rname.to_string())
                                                         .size(13.0)
                                                         .color(if on {
-                                                            egui::Color32::from_rgb(255, 105, 0)
+                                                            egui::Color32::from_rgb(108, 189, 255)
                                                         } else {
                                                             egui::Color32::from_rgb(60, 60, 67)
                                                         }),
