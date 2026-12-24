@@ -11,28 +11,27 @@ use std::collections::HashMap;
 
 const REGIONS: [&str; 8] = ["cn", "de", "us", "ru", "tw", "sg", "in", "i2"];
 
-/// 内嵌白色 M 字形（透明底），用于绘制米家 logo
-const M_GLYPH_PNG: &[u8] = include_bytes!("m_white.png");
+/// 内嵌应用图标（浅蓝圆角 + 白色米家 M），登录页/侧栏/详情页 logo 同源
+const APP_ICON_PNG: &[u8] = include_bytes!("app_icon.png");
 
-/// 解码内嵌 M 字形为 egui 纹理（同 id 重复调用只取缓存）
-fn m_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    let img = image::load_from_memory(M_GLYPH_PNG).ok()?;
+/// 解码内嵌图标为 egui 纹理（同 id 重复调用只取缓存）
+fn app_icon_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let img = image::load_from_memory(APP_ICON_PNG).ok()?;
     let rgba = img.to_rgba8();
     let (w, h) = rgba.dimensions();
     let col = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], rgba.as_raw());
-    Some(ctx.load_texture("mijia_m_glyph", col, egui::TextureOptions::LINEAR))
+    Some(ctx.load_texture("mijia_app_icon", col, egui::TextureOptions::LINEAR))
 }
 
-/// 画米家 logo：圆角浅蓝块 + 白色 M，rect 为整个 logo 区域
+/// 画米家 logo：直接铺应用图标（圆角浅蓝底 + 白 M），rect 为整个 logo 区域
 fn draw_m_logo(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect) {
-    let blue = egui::Color32::from_rgb(108, 189, 255);
-    let radius = rect.height() * 0.23;
-    painter.rect_filled(rect, radius, blue);
-    if let Some(tex) = m_texture(ctx) {
-        // M 字形占 logo 的 55%，居中
-        let s = rect.height() * 0.55;
-        let ir = egui::Rect::from_center_size(rect.center(), egui::vec2(s, s));
-        painter.image(tex.id(), ir, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+    if let Some(tex) = app_icon_texture(ctx) {
+        painter.image(
+            tex.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
     }
 }
 
