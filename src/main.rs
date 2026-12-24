@@ -2389,7 +2389,7 @@ impl MijiaApp {
                     let mut relay = self.cam_relay.clone();
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut relay)
-                            .hint_text("留空=局域网直连；填 tailscale IP=经中继")
+                            .hint_text("留空=仅局域网直连；填 IP=先试直连、不通自动走中继")
                             .desired_width(220.0),
                     );
                     if resp.changed() {

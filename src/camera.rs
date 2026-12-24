@@ -121,13 +121,12 @@ pub struct CamConn {
 
 impl CamConn {
     /// UDP 握手：{F1,30,0,0} → 0x41 → 重发 → 0x42(UDP) 或 0x43(TCP，连回包地址)
-    /// relay 非空时经中继（如家里机器的 tailscale IP）拨号，回包地址即中继，TCP 腿自动连中继
-    fn dial(ip: &str, port: u16, relay: Option<String>) -> Result<CamConn, String> {
-        let bind_ip = relay.as_deref().unwrap_or(ip);
+    /// timeout 为握手总超时（秒）；直连与中继共用，调用方决定拨哪个地址
+    fn dial(ip: &str, port: u16, timeout: u64) -> Result<CamConn, String> {
         let udp = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("UDP bind 失败: {e}"))?;
-        udp.set_read_timeout(Some(Duration::from_secs(15)))
+        udp.set_read_timeout(Some(Duration::from_secs(timeout)))
             .map_err(|e| e.to_string())?;
-        let addr: SocketAddr = format!("{bind_ip}:{port}")
+        let addr: SocketAddr = format!("{ip}:{port}")
             .parse()
             .map_err(|e| format!("地址解析失败: {e}"))?;
 
@@ -135,9 +134,9 @@ impl CamConn {
         // 第一步：LAN 搜索
         udp.send_to(&[MAGIC, MSG_LAN_SEARCH, 0, 0], addr)
             .map_err(|e| format!("LAN 搜索发送失败: {e}"))?;
-        let (res, addr) = Self::wait_until(&udp, addr, &mut buf, |b| b[1] == MSG_PUNCH_PKT)?;
+        let (res, addr) = Self::wait_until(&udp, addr, &mut buf, timeout, |b| b[1] == MSG_PUNCH_PKT)?;
         // 第二步：确认 P2P 就绪（重发上一步响应）
-        let (res2, addr) = Self::wait_until(&udp, addr, &mut buf, |b| {
+        let (res2, addr) = Self::wait_until(&udp, addr, &mut buf, timeout, |b| {
             b[1] == MSG_P2P_RDY_UDP || b[1] == MSG_P2P_RDY_TCP
         })?;
 
@@ -174,11 +173,12 @@ impl CamConn {
         udp: &UdpSocket,
         addr: SocketAddr,
         buf: &mut [u8],
+        timeout: u64,
         ok: impl Fn(&[u8]) -> bool,
     ) -> Result<(Vec<u8>, SocketAddr), String> {
         let start = Instant::now();
         loop {
-            if start.elapsed().as_secs() > 15 {
+            if start.elapsed().as_secs() > timeout {
                 return Err("cs2 握手超时".into());
             }
             match udp.recv_from(buf) {
@@ -569,8 +569,28 @@ fn run(
         return Err(format!("该设备走 vendor={vendor_id}（暂只支持 cs2）"));
     }
 
-    // 2. cs2 握手
-    let mut conn = CamConn::dial(&ip, CS2_PORT, relay)?;
+    // 2. cs2 握手：优先局域网直连（短超时探活），不通才走中继
+    let mut conn = if let Some(relay) = relay.as_deref() {
+        if ip.is_empty() {
+            // 设备无 localip，只能走中继
+            CamConn::dial(relay, CS2_PORT, 15)?
+        } else {
+            match CamConn::dial(&ip, CS2_PORT, 4) {
+                Ok(c) => {
+                    let _ = tx.send(CamMsg::Status("局域网直连成功".into()));
+                    c
+                }
+                Err(_) => {
+                    let _ = tx.send(CamMsg::Status(format!(
+                        "局域网不可达，切换中继 {relay}…"
+                    )));
+                    CamConn::dial(relay, CS2_PORT, 15)?
+                }
+            }
+        }
+    } else {
+        CamConn::dial(&ip, CS2_PORT, 15)?
+    };
     let _ = tx.send(CamMsg::Status("握手完成，认证中…".into()));
 
     // 3. auth（明文）
