@@ -1310,147 +1310,242 @@ impl eframe::App for MijiaApp {
 
 impl MijiaApp {
     fn login_ui(&mut self, ctx: &egui::Context) {
-        ctx.style_mut(|s| s.visuals.panel_fill = egui::Color32::from_rgb(245, 245, 247));
-        let hair = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(232, 232, 235));
+        // 主题色
+        let blue = egui::Color32::from_rgb(108, 189, 255);
+        let blue_dark = egui::Color32::from_rgb(64, 156, 232);
+        let ink = egui::Color32::from_rgb(28, 32, 38);
+        let sub = egui::Color32::from_rgb(128, 134, 142);
+        // 背景：浅蓝渐变（上浅下稍深），用 painter 画
+        ctx.style_mut(|s| s.visuals.panel_fill = egui::Color32::from_rgb(238, 246, 255));
         egui::CentralPanel::default()
-            .frame(egui::Frame::default().fill(egui::Color32::from_rgb(245, 245, 247)))
+            .frame(egui::Frame::default().fill(egui::Color32::from_rgb(238, 246, 255)))
             .show(ctx, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(64.0);
+                let rect = ui.available_rect_before_wrap();
+                let painter = ui.painter_at(rect);
+                // 垂直渐变
+                let top = egui::Color32::from_rgb(232, 244, 255);
+                let bottom = egui::Color32::from_rgb(214, 235, 255);
+                let steps = 24;
+                for i in 0..steps {
+                    let t = i as f32 / steps as f32;
+                    let c = egui::Color32::from_rgb(
+                        (top.r() as f32 + (bottom.r() as f32 - top.r() as f32) * t) as u8,
+                        (top.g() as f32 + (bottom.g() as f32 - top.g() as f32) * t) as u8,
+                        (top.b() as f32 + (bottom.b() as f32 - top.b() as f32) * t) as u8,
+                    );
+                    let y0 = rect.min.y + rect.height() * i as f32 / steps as f32;
+                    let y1 = rect.min.y + rect.height() * (i + 1) as f32 / steps as f32;
+                    painter.rect_filled(
+                        egui::Rect::from_min_max(egui::pos2(rect.min.x, y0), egui::pos2(rect.max.x, y1)),
+                        0.0,
+                        c,
+                    );
+                }
+                // 居中卡片
+                let card_w = 400.0;
+                let card_rect = egui::Rect::from_center_size(
+                    egui::pos2(rect.center().x, rect.center().y - 10.0),
+                    egui::vec2(card_w, 560.0),
+                );
+                // 卡片阴影（三层近似）
+                for (spread, alpha) in [(10.0f32, 8u8), (6.0, 12), (3.0, 18)] {
+                    let r = card_rect.expand(spread);
+                    painter.rect_filled(
+                        r,
+                        20.0 + spread,
+                        egui::Color32::from_rgba_unmultiplied(80, 120, 170, alpha),
+                    );
+                }
+                painter.rect_filled(card_rect, 18.0, egui::Color32::WHITE);
+                painter.rect_stroke(card_rect, 18.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(228, 236, 246)));
+
+                // 卡片内容：用 allocate 出的 rect 建子 UI
+                let content_rect = egui::Rect::from_min_size(
+                    egui::pos2(card_rect.min.x + 30.0, card_rect.min.y + 20.0),
+                    egui::vec2(card_w - 60.0, 520.0),
+                );
+                let mut child = ui.child_ui(content_rect, egui::Layout::top_down(egui::Align::Center));
+                child.vertical_centered(|ui| {
+                    ui.add_space(36.0);
+                    // logo：圆角浅蓝块 + 白色 M（手绘近似圆角矩形）
+                    let (lr, _) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+                    ui.painter().rect(lr, 15.0, blue, egui::Stroke::NONE);
+                    ui.painter().text(
+                        lr.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "M",
+                        egui::FontId::proportional(30.0),
+                        egui::Color32::WHITE,
+                    );
+                    ui.add_space(14.0);
+                    ui.label(egui::RichText::new("米家").size(24.0).strong().color(ink));
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new("登录以管理全屋智能设备").size(12.5).color(sub),
+                    );
+                    ui.add_space(26.0);
+                    ui.set_width(320.0);
+                    // 分段切换：胶囊底 + 白色滑块
                     ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                        ui.painter()
-                            .rect(r, 10.0, egui::Color32::from_rgb(108, 189, 255), egui::Stroke::NONE);
-                        ui.painter().text(
-                            r.center(),
-                            egui::Align2::CENTER_CENTER,
-                            "米",
-                            egui::FontId::proportional(24.0),
+                        let seg_rect = egui::Rect::from_min_size(
+                            ui.cursor().min,
+                            egui::vec2(320.0, 34.0),
+                        );
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(seg_rect.min, egui::vec2(320.0, 34.0)),
+                            17.0,
+                            egui::Color32::from_rgb(238, 242, 247),
+                        );
+                        let half = 158.0;
+                        let sel_x = if self.login_mode == 0 {
+                            seg_rect.min.x + 2.0
+                        } else {
+                            seg_rect.min.x + half + 2.0
+                        };
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(egui::pos2(sel_x, seg_rect.min.y + 2.0), egui::vec2(half - 4.0, 30.0)),
+                            15.0,
                             egui::Color32::WHITE,
                         );
-                        ui.add_space(10.0);
-                        ui.vertical(|ui| {
-                            ui.heading("米家 Mac");
-                            ui.label(
-                                egui::RichText::new("登录以管理全屋智能设备")
-                                    .size(12.0)
-                                    .color(egui::Color32::from_rgb(110, 110, 115)),
-                            );
-                        });
+                        let t0 = ui.add(
+                            egui::Button::new(
+                                egui::RichText::new("密码登录")
+                                    .size(13.0)
+                                    .strong()
+                                    .color(if self.login_mode == 0 { blue_dark } else { sub }),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .frame(false)
+                            .min_size(egui::vec2(half, 30.0)),
+                        );
+                        let t1 = ui.add(
+                            egui::Button::new(
+                                egui::RichText::new("扫码登录")
+                                    .size(13.0)
+                                    .strong()
+                                    .color(if self.login_mode == 1 { blue_dark } else { sub }),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .frame(false)
+                            .min_size(egui::vec2(half, 30.0)),
+                        );
+                        if t0.clicked() {
+                            self.login_mode = 0;
+                        }
+                        if t1.clicked() && self.login_mode != 1 {
+                            self.login_mode = 1;
+                            self.do_qr_login(ctx);
+                        }
                     });
-                    ui.add_space(20.0);
-                    egui::Frame::default()
-                        .fill(egui::Color32::WHITE)
-                        .stroke(hair)
-                        .rounding(12.0)
-                        .inner_margin(24.0)
-                        .show(ui, |ui| {
-                            ui.set_width(340.0);
-                            // 双模式 tab
+                    ui.add_space(18.0);
+                    if self.login_mode == 0 {
+                        // 输入框：圆角描边风格
+                        ui.add_space(2.0);
+                        let user_resp = ui.add_sized(
+                            egui::vec2(320.0, 40.0),
+                            egui::TextEdit::singleline(&mut self.login_user)
+                                .hint_text("手机号 / 邮箱")
+                                .desired_width(320.0)
+                                .frame(true),
+                        );
+                        ui.add_space(10.0);
+                        let pass_resp = ui.add_sized(
+                            egui::vec2(320.0, 40.0),
+                            egui::TextEdit::singleline(&mut self.login_pass)
+                                .password(true)
+                                .hint_text("密码")
+                                .desired_width(320.0)
+                                .frame(true),
+                        );
+                        // 聚焦描蓝边
+                        if user_resp.has_focus() || pass_resp.has_focus() {
+                            let p = ui.painter();
+                            let ur = user_resp.rect;
+                            let pr = pass_resp.rect;
+                            p.rect_stroke(ur, 8.0, egui::Stroke::new(1.5, blue));
+                            p.rect_stroke(pr, 8.0, egui::Stroke::new(1.5, blue));
+                        } else {
+                            let p = ui.painter();
+                            p.rect_stroke(user_resp.rect, 8.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(222, 230, 240)));
+                            p.rect_stroke(pass_resp.rect, 8.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(222, 230, 240)));
+                        }
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("服务器区域").size(12.0).color(sub));
+                            let cur = self.region.clone();
+                            egui::ComboBox::from_id_source("region")
+                                .selected_text(cur.clone())
+                                .show_ui(ui, |ui| {
+                                    for r in REGIONS {
+                                        if ui.selectable_label(cur == r, r).clicked() {
+                                            self.region = r.to_string();
+                                        }
+                                    }
+                                });
+                        });
+                        ui.add_space(14.0);
+                        // 主按钮：蓝色渐变感（纯色+圆角胶囊）
+                        let login_btn = ui.add_sized(
+                            egui::vec2(320.0, 42.0),
+                            egui::Button::new(
+                                egui::RichText::new("登 录").size(15.0).strong().color(egui::Color32::WHITE),
+                            )
+                            .fill(blue)
+                            .rounding(21.0),
+                        );
+                        if login_btn.clicked() {
+                            self.do_login(ctx);
+                        }
+                        // 回车提交
+                        if pass_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            self.do_login(ctx);
+                        }
+                        ui.add_space(8.0);
+                        ui.label(
+                            egui::RichText::new("触发二次验证时会自动进入验证码页")
+                                .size(11.0)
+                                .color(egui::Color32::from_rgb(178, 184, 192)),
+                        );
+                    } else {
+                        if let Some(tex) = &self.qr_tex {
+                            let qr_rect = ui.available_rect_before_wrap();
+                            ui.painter().rect_filled(qr_rect, 10.0, egui::Color32::WHITE);
+                            ui.add(egui::Image::from_texture(tex).max_size(egui::vec2(240.0, 240.0)));
+                        } else {
+                            ui.add_space(80.0);
+                            ui.spinner();
+                            ui.add_space(80.0);
+                        }
+                        if self.qr_waiting {
                             ui.horizontal(|ui| {
-                                let tab = |on: bool, t: &str| {
-                                    egui::Button::new(
-                                        egui::RichText::new(t)
-                                            .size(13.0)
-                                            .color(if on {
-                                                egui::Color32::from_rgb(108, 189, 255)
-                                            } else {
-                                                egui::Color32::from_rgb(110, 110, 115)
-                                            }),
-                                    )
-                                    .fill(if on {
-                                        egui::Color32::from_rgb(255, 244, 230)
-                                    } else {
-                                        egui::Color32::TRANSPARENT
-                                    })
-                                    .min_size(egui::vec2(140.0, 30.0))
-                                };
-                                if ui.add(tab(self.login_mode == 0, "密码登录")).clicked() {
-                                    self.login_mode = 0;
-                                }
-                                if ui.add(tab(self.login_mode == 1, "扫码登录")).clicked()
-                                    && self.login_mode != 1
-                                {
-                                    self.login_mode = 1;
-                                    self.do_qr_login(ctx);
-                                }
+                                ui.spinner();
+                                ui.label(egui::RichText::new("等待扫码确认…").size(12.5).color(sub));
                             });
-                            ui.add_space(14.0);
-                            if self.login_mode == 0 {
-                                ui.add_sized(
-                                    egui::vec2(ui.available_width(), 30.0),
-                                    egui::TextEdit::singleline(&mut self.login_user)
-                                        .hint_text("手机号 / 邮箱"),
-                                );
-                                ui.add_space(8.0);
-                                ui.add_sized(
-                                    egui::vec2(ui.available_width(), 30.0),
-                                    egui::TextEdit::singleline(&mut self.login_pass)
-                                        .password(true)
-                                        .hint_text("密码"),
-                                );
-                                ui.add_space(8.0);
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new("服务器区域")
-                                            .size(12.0)
-                                            .color(egui::Color32::from_rgb(110, 110, 115)),
-                                    );
-                                    let cur = self.region.clone();
-                                    egui::ComboBox::from_id_source("region")
-                                        .selected_text(cur.clone())
-                                        .show_ui(ui, |ui| {
-                                            for r in REGIONS {
-                                                if ui.selectable_label(cur == r, r).clicked() {
-                                                    self.region = r.to_string();
-                                                }
-                                            }
-                                        });
-                                });
-                                ui.add_space(12.0);
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("登 录").size(14.0),
-                                        )
-                                        .min_size(egui::vec2(292.0, 36.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.do_login(ctx);
-                                }
-                                ui.label(
-                                    egui::RichText::new("触发二次验证时会自动进入验证码页")
-                                        .size(11.0)
-                                        .color(egui::Color32::from_rgb(174, 174, 178)),
-                                );
-                            } else {
-                                if let Some(tex) = &self.qr_tex {
-                                    ui.add(egui::Image::from_texture(tex).max_width(240.0));
-                                }
-                                if self.qr_waiting {
-                                    ui.horizontal(|ui| {
-                                        ui.spinner();
-                                        ui.label("等待扫码确认…");
-                                    });
-                                }
-                                ui.horizontal(|ui| {
-                                    if ui.button("刷新二维码").clicked() {
-                                        self.do_qr_login(ctx);
-                                    }
-                                    if ui.button("返回密码登录").clicked() {
-                                        self.login_mode = 0;
-                                        self.qr_waiting = false;
-                                        self.qr_rx = None;
-                                        self.screen = Screen::Login;
-                                    }
-                                });
+                        }
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new(egui::RichText::new("刷新二维码").size(12.5)).fill(egui::Color32::from_rgb(238, 242, 247)).rounding(14.0)).clicked() {
+                                self.do_qr_login(ctx);
                             }
-                            if !self.login_err.is_empty() {
-                                ui.add_space(8.0);
-                                ui.colored_label(egui::Color32::from_rgb(220, 80, 80), &self.login_err);
+                            ui.add_space(8.0);
+                            if ui.add(egui::Button::new(egui::RichText::new("返回密码登录").size(12.5)).fill(egui::Color32::TRANSPARENT).stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(222, 230, 240))).rounding(14.0)).clicked() {
+                                self.login_mode = 0;
+                                self.qr_waiting = false;
+                                self.qr_rx = None;
+                                self.screen = Screen::Login;
                             }
                         });
+                    }
+                    if !self.login_err.is_empty() {
+                        ui.add_space(10.0);
+                        let er = ui.cursor();
+                        ui.painter().rect_filled(
+                            egui::Rect::from_min_size(er.min, egui::vec2(320.0, 30.0)),
+                            8.0,
+                            egui::Color32::from_rgb(255, 240, 240),
+                        );
+                        ui.colored_label(egui::Color32::from_rgb(214, 69, 69), &self.login_err);
+                    }
                 });
             });
     }
